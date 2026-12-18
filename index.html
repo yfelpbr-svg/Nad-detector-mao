@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detector de mão</title>
+<style>
+body{margin:0;background:#0f1115;color:#eef0f3;font-family:system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:20px 16px}
+h1{font-size:1.5rem;margin:0 0 4px}
+p{color:#9aa1ad}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:4/3}
+video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa1ad}
+.row{display:flex;gap:12px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.badge{padding:8px 14px;border-radius:999px;background:#181b21;border:1px solid #2a2f38;font-weight:600}
+.badge.ok{background:#22c55e;border-color:#22c55e;color:#fff}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 22px;background:#3b82f6;color:#fff}
+.mode{margin-top:12px;font-size:.88rem;color:#9aa1ad}
+</style>
+</head>
+<body>
+<main>
+<h1>Detector de mão ✋</h1>
+<p>Ligue a câmera e mostre a mão. Quando ela aparecer, a página apita.</p>
+<div class="stage">
+<div class="ph" id="ph">A câmera aparece aqui</div>
+<video id="v" playsinline muted></video>
+<canvas id="c"></canvas>
+</div>
+<div class="row">
+<button id="btn">Ligar câmera</button>
+<span class="badge" id="st">Desligado</span>
+</div>
+<div class="mode" id="mode"></div>
+</main>
+<script>
+var BASE="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/";
+var $=function(id){return document.getElementById(id)};
+var video=$("v"),cv=$("c"),ctx=cv.getContext("2d"),st=$("st"),btn=$("btn"),modeEl=$("mode"),ph=$("ph");
+var audio=null,lastBeep=0,hands=null,mpOK=false,triedMP=false,running=false,stream=null;
+var off=document.createElement("canvas"),octx=null;
+
+function beep(){
+  var t=performance.now();
+  if(t-lastBeep<700||!audio)return;
+  lastBeep=t;
+  try{
+    var o=audio.createOscillator(),g=audio.createGain();
+    o.type="sine";o.frequency.value=880;g.gain.value=0.2;
+    o.connect(g);g.connect(audio.destination);
+    o.start();o.stop(audio.currentTime+0.18);
+  }catch(e){}
+}
+function setSeen(v){
+  st.textContent=v?"Mão detectada!":"Procurando mão…";
+  st.className="badge"+(v?" ok":"");
+}
+function loadScript(src){
+  return new Promise(function(res,rej){
+    var s=document.createElement("script");
+    s.src=src;s.crossOrigin="anonymous";s.onload=res;s.onerror=rej;
+    document.head.appendChild(s);
+  });
+}
+async function initMP(){
+  await loadScript(BASE+"hands.js");
+  hands=new Hands({locateFile:function(f){return BASE+f}});
+  hands.setOptions({maxNumHands:2,modelComplexity:0,minDetectionConfidence:0.6,minTrackingConfidence:0.5});
+  hands.onResults(onRes);
+  await Promise.race([
+    hands.initialize(),
+    new Promise(function(_,rej){setTimeout(function(){rej(new Error("timeout"))},15000)})
+  ]);
+}
+function onRes(r){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  var L=r.multiHandLandmarks||[];
+  setSeen(L.length>0);
+  if(L.length)beep();
+  ctx.fillStyle="#22c55e";
+  L.forEach(function(hand){
+    hand.forEach(function(p){
+      ctx.beginPath();ctx.arc(p.x*cv.width,p.y*cv.height,4,0,7);ctx.fill();
+    });
+  });
+}
+function simple(){
+  var w=96,h=72;
+  off.width=w;off.height=h;
+  octx=octx||off.getContext("2d",{willReadFrequently:true});
+  octx.drawImage(video,0,0,w,h);
+  var d=octx.getImageData(0,0,w,h).data,n=0;
+  for(var i=0;i<d.length;i+=4){
+    var r=d[i],g=d[i+1],b=d[i+2];
+    var y=0.299*r+0.587*g+0.114*b;
+    var cb=128-0.1687*r-0.3313*g+0.5*b;
+    var cr=128+0.5*r-0.4187*g-0.0813*b;
+    if(y>60&&cb>77&&cb<127&&cr>133&&cr<173)n++;
+  }
+  ctx.clearRect(0,0,cv.width,cv.height);
+  var hit=(n/(w*h))>0.12;
+  setSeen(hit);
+  if(hit)beep();
+}
+async function loop(){
+  if(!running)return;
+  if(video.readyState>=2){
+    if(cv.width!==video.videoWidth){cv.width=video.videoWidth;cv.height=video.videoHeight}
+    if(mpOK){
+      try{await hands.send({image:video})}
+      catch(e){mpOK=false;modeEl.textContent="Modo simples (detecta cor de pele, pode confundir com o rosto)"}
+    }else{simple()}
+  }
+  requestAnimationFrame(loop);
+}
+function stop(){
+  running=false;
+  if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+  video.srcObject=null;
+  ctx.clearRect(0,0,cv.width,cv.height);
+  ph.style.display="flex";
+  btn.textContent="Ligar câmera";
+  st.textContent="Desligado";st.className="badge";
+}
+btn.onclick=async function(){
+  if(running){stop();return}
+  try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:640},height:{ideal:480}},audio:false});
+  }catch(e){
+    st.textContent="Sem acesso à câmera. Permita o acesso e tente de novo.";
+    return;
+  }
+  video.srcObject=stream;
+  await video.play();
+  ph.style.display="none";
+  running=true;
+  btn.textContent="Parar";
+  if(!triedMP){
+    triedMP=true;
+    st.textContent="Carregando detector…";
+    try{await initMP();mpOK=true;modeEl.textContent="Modo preciso (IA de detecção de mãos)"}
+    catch(e){mpOK=false;modeEl.textContent="Modo simples (detecta cor de pele, pode confundir com o rosto)"}
+  }
+  setSeen(false);
+  loop();
+};
+</script>
+</body>
+  </html>
