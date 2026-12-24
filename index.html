@@ -1,68 +1,185 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Fala</title>
-<meta name="claude:search" content="Fala é um app de ditado que ouve a voz em português e escreve o que é dito. A pessoa toca em um botão para falar, edita o texto e o copia. Também chamado de voz para texto ou transcrição.">
-<style>
-:root{color-scheme:light;--fundo:#eef2ff;--folha:#fff;--tinta:#151a3d;--cor:#3b3fe0;--grav:#d6254f}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--fundo:#10122a;--folha:#1b1e40;--tinta:#eef0ff;--cor:#8f93ff;--grav:#ff6b8b}}
-:root[data-theme="dark"]{color-scheme:dark;--fundo:#10122a;--folha:#1b1e40;--tinta:#eef0ff;--cor:#8f93ff;--grav:#ff6b8b}
-*{box-sizing:border-box;margin:0}
-:root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
-html,body{height:100%}
-body{background:var(--fundo);color:var(--tinta);font-family:system-ui,sans-serif;display:flex;flex-direction:column;gap:12px;padding:16px;max-width:680px;margin:auto}
-h1{font-size:28px}
-textarea{flex:1;min-height:160px;width:100%;resize:none;border:0;border-radius:20px;padding:20px;background:var(--folha);color:var(--tinta);font:20px/1.6 system-ui,sans-serif}
-#st{min-height:3em;line-height:1.5;opacity:.85}
-nav{display:flex;gap:8px}
-button{border:2px solid var(--cor);border-radius:99px;background:none;color:var(--tinta);font:600 16px system-ui,sans-serif;padding:14px 18px;cursor:pointer}
-#mic{flex:1;background:var(--cor);color:var(--fundo)}
-#mic.on{background:var(--grav);border-color:var(--grav)}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Doces da Vovó</title>
+  <style>
+    html { scroll-behavior: smooth; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #fff8f0;
+      color: #4a2c2a;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      background: #ff8fab;
+      color: white;
+      padding: 1rem;
+      text-align: center;
+      z-index: 10;
+    }
+    header nav a {
+      color: white;
+      margin: 0 1rem;
+      text-decoration: none;
+      font-weight: bold;
+    }
+
+    .hero {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #ffd6e0, #ffe8a3);
+      text-align: center;
+      padding: 2rem;
+    }
+    .hero h1 { font-size: 3rem; margin: 0; }
+    .hero p { font-size: 1.25rem; }
+    .btn {
+      display: inline-block;
+      margin-top: 1.5rem;
+      padding: 0.8rem 1.8rem;
+      background: #ff5d8f;
+      color: white;
+      border-radius: 30px;
+      text-decoration: none;
+      font-weight: bold;
+      transition: transform 0.2s;
+    }
+    .btn:hover { transform: scale(1.05); }
+
+    section.secao { padding: 5rem 2rem; }
+    section.secao h2 { text-align: center; font-size: 2rem; }
+
+    .produtos {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 2rem;
+      max-width: 1000px;
+      margin: 2rem auto 0;
+    }
+    .produto {
+      background: white;
+      border-radius: 16px;
+      padding: 1.5rem;
+      text-align: center;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.08);
+    }
+    .produto .emoji { font-size: 3.5rem; }
+    .produto h3 { margin: 0.5rem 0; }
+    .preco { color: #ff5d8f; font-weight: bold; font-size: 1.2rem; }
+
+    footer {
+      background: #4a2c2a;
+      color: white;
+      text-align: center;
+      padding: 2rem;
+    }
+
+    /* Efeito de aparecer ao rolar */
+    .reveal {
+      opacity: 0;
+      transform: translateY(40px);
+      transition: opacity 0.8s ease, transform 0.8s ease;
+    }
+    .reveal.visivel {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    /* Atraso escalonado para os cards */
+    .produto.reveal:nth-child(2) { transition-delay: 0.15s; }
+    .produto.reveal:nth-child(3) { transition-delay: 0.3s; }
+    .produto.reveal:nth-child(4) { transition-delay: 0.45s; }
+  </style>
 </head>
 <body>
-<h1>Fala</h1>
-<textarea id="t" aria-label="Texto transcrito" placeholder="O que você disser aparece aqui."></textarea>
-<p id="st" role="status">Toque em Começar a falar.</p>
-<nav><button id="mic">Começar a falar</button><button id="copiar">Copiar</button><button id="limpar">Limpar</button></nav>
-<script>
-const $=id=>document.getElementById(id),t=$('t'),st=$('st'),mic=$('mic');
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const reserva='Toque na caixa e use o microfone do teclado do celular, ou abra esta página no Chrome ou Safari.';
-let rec,ligado=false,base='',certeza=false;
-const salva=()=>{try{localStorage.setItem('fala',t.value)}catch(e){}};
-try{t.value=localStorage.getItem('fala')||''}catch(e){}
-t.oninput=salva;
-function botao(){mic.textContent=ligado?'Parar':'Começar a falar';mic.classList.toggle('on',ligado)}
-function para(msg){ligado=false;botao();if(rec)rec.stop();st.textContent=msg}
-function ouve(){
- base=t.value?t.value.trimEnd()+' ':'';
- rec=new SR();rec.lang='pt-BR';rec.interimResults=true;rec.continuous=true;
- rec.onresult=e=>{let s='';for(const r of e.results)s+=r[0].transcript;t.value=base+s.trim();t.scrollTop=t.scrollHeight;salva()};
- rec.onerror=e=>{
-  if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error))para('O microfone não está disponível aqui. '+reserva);
-  else if(e.error=='network')para('A transcrição precisa de internet. Verifique a conexão e tente de novo.');
- };
- rec.onend=()=>{if(ligado)ouve()};
- try{rec.start()}catch(e){para('Não foi possível iniciar o microfone. '+reserva)}
-}
-mic.onclick=()=>{
- if(ligado)return para('Pronto. Você pode editar ou copiar o texto.');
- if(!SR)return st.textContent='Este navegador não transcreve voz. '+reserva;
- ligado=true;botao();st.textContent='Ouvindo… pode falar.';ouve();
-};
-t.onfocus=()=>{if(ligado)para('Gravação pausada para você editar.')};
-$('copiar').onclick=async()=>{
- try{await navigator.clipboard.writeText(t.value);st.textContent='Texto copiado.'}
- catch(e){t.select();st.textContent='Texto selecionado. Use a opção Copiar do celular.'}
-};
-$('limpar').onclick=()=>{
- if(!certeza){certeza=true;$('limpar').textContent='Apagar tudo?';setTimeout(()=>{certeza=false;$('limpar').textContent='Limpar'},3000);return}
- if(ligado)para('');
- t.value='';salva();certeza=false;$('limpar').textContent='Limpar';st.textContent='Texto apagado.';
-};
-</script>
+
+  <header>
+    <h1>🍬 Doces da Vovó</h1>
+    <nav>
+      <a href="#inicio">Início</a>
+      <a href="#produtos">Produtos</a>
+      <a href="#sobre">Sobre</a>
+      <a href="#contato">Contato</a>
+    </nav>
+  </header>
+
+  <section id="inicio" class="hero">
+    <h1 class="reveal">Doces feitos com carinho</h1>
+    <p class="reveal">Receitas artesanais desde 1985</p>
+    <a class="btn reveal" href="#produtos">Ver produtos</a>
+  </section>
+
+  <section id="produtos" class="secao">
+    <h2 class="reveal">Nossos produtos</h2>
+    <div class="produtos">
+      <div class="produto reveal">
+        <div class="emoji">🍫</div>
+        <h3>Brigadeiro</h3>
+        <p>Cremoso e feito na hora</p>
+        <p class="preco">R$ 3,50</p>
+      </div>
+      <div class="produto reveal">
+        <div class="emoji">🍭</div>
+        <h3>Pirulito</h3>
+        <p>Sabores de frutas</p>
+        <p class="preco">R$ 2,00</p>
+      </div>
+      <div class="produto reveal">
+        <div class="emoji">🍬</div>
+        <h3>Bala de goma</h3>
+        <p>Macia e colorida</p>
+        <p class="preco">R$ 1,50</p>
+      </div>
+      <div class="produto reveal">
+        <div class="emoji">🧁</div>
+        <h3>Cupcake</h3>
+        <p>Com cobertura de chocolate</p>
+        <p class="preco">R$ 6,00</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="sobre" class="secao">
+    <h2 class="reveal">Sobre nós</h2>
+    <p class="reveal" style="max-width:700px;margin:1.5rem auto;text-align:center;">
+      Somos uma doceria familiar que usa ingredientes frescos e receitas
+      passadas de geração em geração.
+    </p>
+  </section>
+
+  <section id="contato" class="secao">
+    <h2 class="reveal">Contato</h2>
+    <p class="reveal" style="text-align:center;">
+      📱 (11) 99999-9999 · 📧 contato@docesdavovo.com.br
+    </p>
+  </section>
+
+  <footer>
+    <p>© 2026 Doces da Vovó. Todos os direitos reservados.</p>
+  </footer>
+
+  <script>
+    const elementos = document.querySelectorAll('.reveal');
+
+    const observador = new IntersectionObserver((entradas) => {
+      entradas.forEach((entrada) => {
+        if (entrada.isIntersecting) {
+          entrada.target.classList.add('visivel');
+          observador.unobserve(entrada.target);
+        }
+      });
+    }, { threshold: 0.15 });
+
+    elementos.forEach((el) => observador.observe(el));
+  </script>
+
 </body>
 </html>
